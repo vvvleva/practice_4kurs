@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Детектор слонов</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Заголовок -->
+        <header class="header">
+            <div class="header-content">
+                <div class="logo">
+                    <div class="logo-icon">
+                        <img src="{{ url_for('static', filename='images/logo.jpg') }}" 
+                             alt="Логотип слона" 
+                             class="logo-image"
+                             onerror="this.onerror=null; this.style.display='none'; this.parentElement.innerHTML='🐘';">
+                    </div>
+                    <div class="logo-text">
+                        <h1>Детектор слонов</h1>
+                        <p class="subtitle">Автоматическая детекция и подсчет уникальных слонов на изображениях</p>
+                    </div>
+                </div>
+                {% if not model_available %}
+                <div class="model-status model-status-error">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    {{ model_status }}
+                    <a href="/download_model" style="margin-left: 10px; color: inherit; text-decoration: underline;">
+                        <i class="fas fa-download"></i> Скачать
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </header>
+
+        <!-- Основной контент -->
+        <main class="main-content">
+            <!-- Левая панель -->
+            <div class="left-panel">
+                <!-- Загрузка файлов -->
+                <div class="card upload-card">
+                    <div class="card-header">
+                        <div class="card-icon">
+                            <i class="fas fa-upload"></i>
+                        </div>
+                        <h2>Загрузка изображения</h2>
+                    </div>
+                    
+                    <div class="upload-section">
+                        <form id="uploadForm" enctype="multipart/form-data">
+                            <div class="file-upload" id="fileUploadArea">
+                                <label for="fileInput" class="file-label">
+                                    <div class="upload-icon">
+                                        <i class="fas fa-cloud-upload-alt"></i>
+                                    </div>
+                                    <span>Выберите файл или перетащите сюда</span>
+                                    <p>Поддерживаются: JPG, PNG, BMP</p>
+                                    <p class="file-size-info">Максимальный размер: 100 MB</p>
+                                </label>
+                                <input type="file" id="fileInput" name="file" 
+                                       accept=".jpg,.jpeg,.png,.bmp" 
+                                       style="display: none;">
+                            </div>
+                            
+                            <div class="file-name" id="fileName">
+                                <span>Файл не выбран</span>
+                                <button type="button" class="clear-file" id="clearFileBtn" style="display: none;">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                            
+                            <button type="submit" class="btn btn-primary" id="uploadBtn" {% if not model_available %}disabled{% endif %}>
+                                <i class="fas fa-play"></i> Начать обработку
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Статус обработки -->
+                <div class="card status-card" id="statusSection" style="display: none;">
+                    <div class="card-header">
+                        <div class="card-icon">
+                            <i class="fas fa-spinner fa-spin"></i>
+                        </div>
+                        <h2>Обработка</h2>
+                    </div>
+                    
+                    <div class="status-content">
+                        <div class="status-header">
+                            <div class="spinner"></div>
+                            <div class="status-text" id="statusText">Начинаем обработку...</div>
+                        </div>
+                        
+                        <div class="progress-container">
+                            <div class="progress-bar" id="progressBar"></div>
+                        </div>
+                        
+                        <div class="request-info">
+                            <div class="request-info-item">
+                                <span class="info-label">ID запроса:</span>
+                                <span class="info-value" id="requestId">-</span>
+                            </div>
+                            <div class="request-info-item">
+                                <span class="info-label">Файл:</span>
+                                <span class="info-value" id="currentFile">-</span>
+                            </div>
+                            <div class="request-info-item">
+                                <span class="info-label">Статус:</span>
+                                <span class="info-value" id="currentStatus">-</span>
+                            </div>
+                            <div class="request-info-item">
+                                <span class="info-label">Слонов:</span>
+                                <span class="info-value" id="currentElephants">0</span>
+                            </div>
+                            <div class="request-info-item">
+                                <span class="info-label">Время:</span>
+                                <span class="info-value" id="currentTime">0 сек</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Статистика -->
+                <div class="card stats-card">
+                    <div class="card-header">
+                        <div class="card-icon">
+                            <i class="fas fa-chart-bar"></i>
+                        </div>
+                        <h2>Статистика</h2>
+                    </div>
+                    
+                    <div class="stats-section" id="statsSection">
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <div class="stat-label">Всего запросов</div>
+                                <div class="stat-value">{{ stats.total_requests if stats else 0 }}</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">Успешно</div>
+                                <div class="stat-value">{{ stats.completed_requests if stats else 0 }}</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">Всего слонов</div>
+                                <div class="stat-value">{{ stats.total_elephants_detected if stats else 0 }}</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">Ср. время</div>
+                                <div class="stat-value">{{ "%.1f"|format(stats.avg_processing_time) if stats and stats.avg_processing_time else 0 }}с</div>
+                            </div>
+                        </div>
+                        
+                        <div class="stats-details">
+                            <div class="stats-item">
+                                <span class="stats-label">Обработано:</span>
+                                <span class="stats-value">{{ stats.completed_requests if stats else 0 }}</span>
+                            </div>
+                            <div class="stats-item">
+                                <span class="stats-label">Ошибок:</span>
+                                <span class="stats-value">{{ stats.failed_requests if stats else 0 }}</span>
+                            </div>
+                            <div class="stats-item">
+                                <span class="stats-label">В обработке:</span>
+                                <span class="stats-value">{{ stats.processing_requests if stats else 0 }}</span>
+                            </div>
+                        </div>
+                        
+                        <button class="btn btn-small btn-danger" id="resetStatsBtn" style="margin-top: 15px; width: 100%;">
+                            <i class="fas fa-trash"></i> Сбросить статистику
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Правая панель -->
+            <div class="right-panel">
+                <!-- Результат обработки -->
+                <div class="card result-card">
+                    <div class="card-header">
+                        <div class="card-icon">
+                            <i class="fas fa-check-circle"></i>
+                        </div>
+                        <h2>Результат</h2>
+                    </div>
+                    
+                    <div class="result-section" id="resultSection" style="display: none;">
+                        <div class="result-header">
+                            <h3 class="result-title" id="resultTitle">Обработка завершена</h3>
+                            <p class="result-subtitle">Уникальных слонов обнаружено: 
+                                <span class="elephant-count" id="elephantCount">0</span>
+                            </p>
+                        </div>
+                        
+                        <div class="result-content">
+                            <!-- Предпросмотр результата -->
+                            <div class="result-preview" id="resultPreview">
+                                <div class="preview-placeholder">
+                                    <i class="fas fa-image"></i>
+                                    <p>Предпросмотр результата</p>
+                                </div>
+                            </div>
+                            
+                            <!-- Детали результата -->
+                            <div class="result-details">
+                                <div class="details-header">
+                                    <h4>Детали обработки</h4>
+                                </div>
+                                <div class="details-content" id="resultDetails">
+                                    <div class="details-loading">
+                                        <i class="fas fa-spinner fa-spin"></i> Загрузка деталей...
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Кнопки действий -->
+                            <div class="result-actions">
+                                <button class="btn btn-success" id="downloadResultBtn">
+                                    <i class="fas fa-download"></i> Скачать результат
+                                </button>
+                                <div class="btn-group">
+                                    <button class="btn btn-info" id="generateReportBtn">
+                                        <i class="fas fa-file-pdf"></i> PDF
+                                    </button>
+                                    <button class="btn btn-info" id="generateExcelBtn">
+                                        <i class="fas fa-file-excel"></i> Excel
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="no-result" id="noResult">
+                        <i class="fas fa-info-circle"></i>
+                        <p>Результаты появятся здесь после обработки изображения</p>
+                        <p class="no-result-hint">Выберите файл и нажмите "Начать обработку"</p>
+                    </div>
+                </div>
+
+                <!-- История запросов -->
+                <div class="card history-card">
+                    <div class="card-header">
+                        <div class="card-icon">
+                            <i class="fas fa-history"></i>
+                        </div>
+                        <h2>История запросов</h2>
+                    </div>
+                    
+                    <div class="history-section">
+                        <div class="history-controls">
+                            <button class="btn btn-small btn-primary" id="refreshHistoryBtn">
+                                <i class="fas fa-sync-alt"></i> Обновить
+                            </button>
+                            <button class="btn btn-small btn-danger" id="clearHistoryBtn">
+                                <i class="fas fa-trash"></i> Очистить все
+                            </button>
+                        </div>
+                        
+                        <div class="history-list-container">
+                            <div class="history-list-header">
+                                <span class="history-header-item">Файл</span>
+                                <span class="history-header-item">Статус</span>
+                                <span class="history-header-item">Слонов</span>
+                                <span class="history-header-item">Действия</span>
+                            </div>
+                            
+                            <div class="history-list" id="historyList">
+                                <div class="history-loading">
+                                    <i class="fas fa-spinner fa-spin"></i> Загрузка истории...
+                                </div>
+                            </div>
+                            
+                            <div class="history-pagination">
+                                <button class="btn btn-small" id="prevPageBtn" disabled>
+                                    <i class="fas fa-chevron-left"></i>
+                                </button>
+                                <span class="page-info" id="pageInfo">Страница 1</span>
+                                <button class="btn btn-small" id="nextPageBtn">
+                                    <i class="fas fa-chevron-right"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Модальное окно -->
+    <div id="messageModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">Сообщение</h3>
+                <span class="close-modal">&times;</span>
+            </div>
+            <div class="modal-body">
+                <p id="modalMessage">Текст сообщения</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" id="modalOkBtn">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно подтверждения -->
+    <div id="confirmModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="confirmTitle">Подтверждение</h3>
+                <span class="close-confirm-modal">&times;</span>
+            </div>
+            <div class="modal-body">
+                <p id="confirmMessage">Вы уверены?</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="confirmCancelBtn">Отмена</button>
+                <button class="btn btn-danger" id="confirmOkBtn">Подтвердить</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>
